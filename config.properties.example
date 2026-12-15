@@ -1,0 +1,14 @@
+# Copy this file to config.properties and fill in your own values.
+# config.properties is git-ignored. Never commit real passwords.
+
+# --- Database (used by the server/database modules) ---
+db.url=jdbc:mysql://localhost:3306/smart_university?useSSL=false&serverTimezone=UTC
+db.user=root
+db.password=CHANGE_ME
+
+# --- Server ---
+server.port=5000
+
+# --- Client (where the client connects) ---
+client.server.host=localhost
+client.server.port=5000
