@@ -1,119 +1,161 @@
 # Smart University: Client/Server Protocol
 
-> Draft v1. Owner: Person 4 (Networking). Any change to this file must be announced to the team, because the client, server and Mock Server all depend on it.
+> Version 1.0 — This document describes the protocol implemented by the current `common` module. Update it whenever the shared protocol classes change, and tell the team so the client, server, and Mock Server stay in sync.
 
-## 1. Transport
+## 1. Transport and framing
 
-- TCP socket, default port `5000` (see `config.properties`).
-- Encoding: UTF-8.
-- Framing: **one JSON message per line** (messages end with `\n`). JSON must never contain raw newlines (Gson's default output is compact, so this holds).
-- The client sends a **Request**, the server replies with exactly one **Response**.
-- Serialization: Gson. All message classes live in the `common` module.
+- Communication uses TCP sockets.
+- The default port is `5000`, configured with `server.port` and `client.server.port` in `config.properties`.
+- JSON is encoded as UTF-8.
+- Each message is framed as:
+    1. A 4-byte signed integer containing the number of JSON bytes (`DataOutputStream.writeInt`).
+    2. The JSON bytes.
+- The frame length must be between 1 byte and 1,048,576 bytes (1 MB).
+- A client sends one `Request` and receives one `Response` for each operation. The connection can carry multiple request/response pairs.
+- JSON is serialized and parsed with Gson. The shared message classes are in the `common` module.
 
-## 2. Message format
+## 2. Request
 
-### Request
+A request has these fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `requestId` | integer | Set by `ServerConnection`; the server must copy it into the matching response. |
+| `op` | string | Operation name, such as `LOGIN` or `GET_COURSES`. |
+| `data` | JSON object | Operation-specific values. Defaults to an empty object. |
+
+Example:
 
 ```json
 {
-  "id": "b7f3c1d2",
-  "action": "LOGIN",
-  "token": null,
-  "data": { "username": "s1001", "password": "secret" }
+  "requestId": 1,
+  "op": "LOGIN",
+  "data": {
+    "username": "student1",
+    "password": "secret"
+  }
 }
 ```
 
-| Field    | Type   | Notes                                                              |
-|----------|--------|--------------------------------------------------------------------|
-| `id`     | string | Unique per request (e.g. UUID). Echoed back in the response.       |
-| `action` | string | One of the actions in section 4.                                   |
-| `token`  | string | Session token from `LOGIN`. `null` for `LOGIN` itself.             |
-| `data`   | object | Action-specific payload. Use `{}` if empty.                        |
+The client can build requests with `Request.of(Op.LOGIN)` and add primitive fields with `.with("username", "student1")`. For fields that need other JSON types, populate the public `data` object directly.
 
-### Response
+## 3. Response
 
-Success:
+A response has these fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `requestId` | integer | Must match the request's `requestId`. |
+| `status` | string | `SUCCESS` or `ERROR`. |
+| `code` | string or null | Error code on failure; null on success. |
+| `message` | string | Human-readable result or error message. |
+| `data` | JSON value or null | Result payload on success; null on error. |
+
+Success example:
 
 ```json
 {
-  "id": "b7f3c1d2",
-  "status": "OK",
-  "data": { "token": "a1b2c3", "role": "STUDENT", "userId": 12 },
-  "error": null
+  "requestId": 1,
+  "status": "SUCCESS",
+  "code": null,
+  "message": "Logged in",
+  "data": {
+    "id": 1,
+    "username": "student1",
+    "fullName": "Test Student",
+    "role": "STUDENT"
+  }
 }
 ```
 
-Failure:
+Error example:
 
 ```json
 {
-  "id": "b7f3c1d2",
+  "requestId": 1,
   "status": "ERROR",
-  "data": null,
-  "error": { "code": "INVALID_CREDENTIALS", "message": "Wrong username or password" }
+  "code": "INVALID_CREDENTIALS",
+  "message": "Wrong username or password",
+  "data": null
 }
 ```
 
-| Field    | Type   | Notes                                           |
-|----------|--------|-------------------------------------------------|
-| `id`     | string | Same as the request `id`.                       |
-| `status` | string | `OK` or `ERROR`.                                |
-| `data`   | object | Payload on success, `null` on error.            |
-| `error`  | object | `code` (machine readable) + `message` (human).  |
+Use `Response.ok(requestId, message, payload)` for success and `Response.error(requestId, code, message)` for failure.
 
-## 3. Error codes
+## 4. Operations
 
-| Code                  | Meaning                                       |
-|-----------------------|-----------------------------------------------|
-| `INVALID_REQUEST`     | Malformed JSON or missing fields              |
-| `UNKNOWN_ACTION`      | Action not recognized                         |
-| `INVALID_CREDENTIALS` | Wrong username or password                    |
-| `UNAUTHORIZED`        | Missing, invalid or expired token             |
-| `FORBIDDEN`           | Role is not allowed to perform this action    |
-| `NOT_FOUND`           | Requested record does not exist               |
-| `CONFLICT`            | Duplicate or rule violation (e.g. course full)|
-| `SERVER_ERROR`        | Unexpected server/database failure            |
+Operation names are defined in `Op.java`. The payload details below are agreed field names for the client and server; the server must validate required fields and permissions.
 
-## 4. Actions
+| Operation | Expected request data |
+|---|---|
+| `LOGIN` | `username`, `password` |
+| `LOGOUT` | Empty object |
+| `GET_PROFILE` | Empty object |
+| `UPDATE_PROFILE` | Profile fields to update |
+| `GET_COURSES` | Optional filters, such as `semester` |
+| `GET_COURSE_DETAILS` | `courseId` |
+| `REGISTER_COURSE` | `courseId` |
+| `DROP_COURSE` | `courseId` |
+| `GET_MY_COURSES` | Empty object |
+| `VIEW_GRADES` | Optional filters, such as `semester` |
+| `GET_ASSIGNED_COURSES` | Empty object |
+| `GET_COURSE_STUDENTS` | `courseId` |
+| `UPDATE_GRADE` | `courseId`, `studentId`, `grade` |
+| `GET_USERS` | Optional filters |
+| `CREATE_USER` | User fields, including `username`, `password`, `role`, and `fullName` |
+| `UPDATE_USER` | `userId` and fields to update |
+| `DELETE_USER` | `userId` |
+| `ADD_COURSE` | Course fields |
+| `UPDATE_COURSE` | `courseId` and fields to update |
+| `DELETE_COURSE` | `courseId` |
+| `ASSIGN_INSTRUCTOR` | `courseId`, `instructorId` |
+| `SET_CAPACITY` | `courseId`, `capacity` |
+| `GET_REPORTS` | Optional report filters |
 
-Roles: `STUDENT`, `INSTRUCTOR`, `ADMIN`.
+The response `data` shape depends on the operation. For example, course-list operations should return course data, while operations without a result may return an empty JSON object.
 
-> The payloads below are a starting point. Adjust field names with the team, then keep this file as the single source of truth.
+## 5. Error codes
 
-| Action             | Roles              | Request `data`                              | Response `data`                          |
-|--------------------|--------------------|---------------------------------------------|------------------------------------------|
-| `LOGIN`            | any                | `username`, `password`                      | `token`, `role`, `userId`, `fullName`    |
-| `LOGOUT`           | any                | `{}`                                        | `{}`                                     |
-| `GET_COURSES`      | any                | optional `semester`                         | `courses[]`                              |
-| `GET_MY_COURSES`   | STUDENT            | `{}`                                        | `courses[]`                              |
-| `ENROLL`           | STUDENT            | `courseId`                                  | `{}`                                     |
-| `DROP_COURSE`      | STUDENT            | `courseId`                                  | `{}`                                     |
-| `GET_GRADES`       | STUDENT            | optional `semester`                         | `grades[]`                               |
-| `GET_TAUGHT_COURSES` | INSTRUCTOR       | `{}`                                        | `courses[]`                              |
-| `GET_COURSE_STUDENTS` | INSTRUCTOR      | `courseId`                                  | `students[]`                             |
-| `SUBMIT_GRADE`     | INSTRUCTOR         | `courseId`, `studentId`, `grade`            | `{}`                                     |
-| `CREATE_USER`      | ADMIN              | `username`, `password`, `role`, `fullName`  | `userId`                                 |
-| `UPDATE_USER`      | ADMIN              | `userId`, fields to change                  | `{}`                                     |
-| `DELETE_USER`      | ADMIN              | `userId`                                    | `{}`                                     |
-| `CREATE_COURSE`    | ADMIN              | `code`, `title`, `capacity`, `instructorId` | `courseId`                               |
-| `UPDATE_COURSE`    | ADMIN              | `courseId`, fields to change                | `{}`                                     |
-| `DELETE_COURSE`    | ADMIN              | `courseId`                                  | `{}`                                     |
+The constants are defined in `ErrorCode.java`.
 
-## 5. Rules
+| Code | Use |
+|---|---|
+| `INVALID_REQUEST` | The JSON request cannot be parsed or the request is invalid. |
+| `VALIDATION_ERROR` | A field is missing or has an invalid value. |
+| `INVALID_CREDENTIALS` | Login details are incorrect. |
+| `NOT_LOGGED_IN` | The operation requires a logged-in user. |
+| `NOT_AUTHORIZED` | The user does not have permission for the operation. |
+| `NOT_FOUND` | The requested record does not exist. |
+| `ALREADY_REGISTERED` | The student is already registered in the course. |
+| `COURSE_FULL` | The course has no available seats. |
+| `DUPLICATE` | The operation would create a duplicate record. |
+| `CONFLICT` | The operation conflicts with a project rule or current data. |
+| `DB_ERROR` | A database operation failed. |
+| `SERVER_ERROR` | An unexpected server error occurred. |
 
-1. Every action except `LOGIN` requires a valid `token`.
-2. The server checks the role for every action and returns `FORBIDDEN` if not allowed.
-3. Passwords are sent only in `LOGIN` and `CREATE_USER`, and stored hashed with jBCrypt. Never log passwords.
-4. Dates use ISO 8601 (`2026-12-15`). IDs are integers unless stated otherwise.
-5. The client must never block the JavaFX thread while waiting for a response (use `AsyncTask`).
-6. One connection per client session. The server handles each connection in its own thread.
+## 6. Connection and error handling
 
-## 6. Mock Server
+- `ServerConnection` performs socket I/O on a single background thread, so requests on the connection stay in order and do not block the JavaFX Application Thread.
+- The current client uses a 5-second connection timeout and a 15-second read timeout.
+- If a frame has an invalid length, or the connection closes while a frame is being read, the I/O layer throws `IOException`; the connection should be closed.
+- If the frame is valid but its contents are malformed JSON, parsing throws `JsonParseException`. The server should respond with `INVALID_REQUEST` and may keep the connection open.
+- The server should return one response for each validly framed request and preserve its `requestId`.
+- The server must validate request fields and check the user's role before performing an operation.
 
-Until the real server and database are ready, the Mock Server implements this same protocol with hard-coded data. Client developers should code against this document, not against the mock's internals, so switching to the real server needs only a config change (`client.server.host` / `client.server.port`).
+## 7. Authentication and roles
 
-## 7. Change log
+The current `Request` class has no token or session field. After login, the server and team must agree how the authenticated user/session will be associated with later requests before implementing protected operations.
 
-| Version | Date       | Change        |
-|---------|------------|---------------|
-| v1      | 2026-12-15 | First draft   |
+Project roles are `STUDENT`, `INSTRUCTOR`, and `ADMIN`. The server is responsible for checking that the authenticated role can perform each operation.
+
+Passwords are sent only for login and account creation. Store passwords as BCrypt hashes and never log plaintext passwords.
+
+## 8. Mock Server
+
+`MockServer` listens on port `5000` and returns fixed sample data for `LOGIN` and `GET_COURSES`. Other recognized or unrecognized operations currently receive a generic mock success response. This behavior is only for UI development; the real server must validate operations and return the appropriate response and error codes.
+
+## 9. Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 2026-12-15 | Documented the current length-prefixed JSON protocol and shared message classes. |
