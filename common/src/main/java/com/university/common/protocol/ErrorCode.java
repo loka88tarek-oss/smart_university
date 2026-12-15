@@ -15,4 +15,5 @@ public final class ErrorCode {
     public static final String CONFLICT = "CONFLICT";
     public static final String DB_ERROR = "DB_ERROR";
     public static final String SERVER_ERROR = "SERVER_ERROR";
+
 }
