@@ -4,16 +4,16 @@ import com.university.common.model.CourseDTO;
 import com.university.common.protocol.Op;
 import com.university.common.protocol.Request;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.TableView;
+import javafx.scene.control.*;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** Admin screen: table of all courses. */
+/** Admin screen: table of all courses, with adding new courses. */
 public class AdminCoursesView {
 
     private final TableView<CourseDTO> coursesTable = new TableView<>();
@@ -33,10 +33,13 @@ public class AdminCoursesView {
                         c -> c.instructorName == null ? "Not assigned" : c.instructorName));
         coursesTable.setPlaceholder(new Label("No courses to show."));
 
+        Button add = new Button("Add course");
+        add.setOnAction(e -> showAddDialog());
+
         Button refresh = new Button("Refresh");
         refresh.setOnAction(e -> loadCourses());
 
-        root = new VBox(12, title, new HBox(8, refresh), coursesTable);
+        root = new VBox(12, title, new HBox(8, add, refresh), coursesTable);
         root.setPadding(new Insets(24));
         VBox.setVgrow(coursesTable, Priority.ALWAYS);
 
@@ -47,6 +50,58 @@ public class AdminCoursesView {
         Ui.call(Request.of(Op.GET_COURSES), response ->
                 coursesTable.setItems(FXCollections.observableArrayList(
                         Ui.list(response, CourseDTO.class))));
+    }
+
+    /** Opens a small window to create a new course. */
+    private void showAddDialog() {
+        TextField name = new TextField();
+        TextField description = new TextField();
+        TextField department = new TextField();
+        TextField schedule = new TextField();
+        TextField capacity = new TextField();
+
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.addRow(0, new Label("Course name"), name);
+        form.addRow(1, new Label("Description"), description);
+        form.addRow(2, new Label("Department"), department);
+        form.addRow(3, new Label("Schedule"), schedule);
+        form.addRow(4, new Label("Capacity"), capacity);
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Add course");
+        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        // Check the fields before the window closes
+        dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, event -> {
+            String problem = null;
+            if (name.getText().isBlank() || department.getText().isBlank()
+                    || schedule.getText().isBlank()) {
+                problem = "Name, department and schedule are required.";
+            } else if (!capacity.getText().trim().matches("[1-9][0-9]{0,2}")) {
+                problem = "Capacity must be a number from 1 to 999.";
+            }
+            if (problem != null) {
+                Ui.error(problem);
+                event.consume();
+            }
+        });
+
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+
+        Request request = Request.of(Op.ADD_COURSE);
+        request.data.addProperty("courseName", name.getText().trim());
+        request.data.addProperty("description", description.getText().trim());
+        request.data.addProperty("department", department.getText().trim());
+        request.data.addProperty("schedule", schedule.getText().trim());
+        request.data.addProperty("capacity", Integer.parseInt(capacity.getText().trim()));
+
+        Ui.call(request, response -> {
+            Ui.info("Course added.");
+            loadCourses();
+        });
     }
 
     public Parent getRoot() {
