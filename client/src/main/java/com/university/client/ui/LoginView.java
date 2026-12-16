@@ -91,8 +91,11 @@ public class LoginView {
         }
 
         UserDTO user = response.getData(UserDTO.class);
-        if (!"STUDENT".equals(user.role)) {
-            message.setText("This screen is for students only.");
+        boolean supported = "STUDENT".equals(user.role)
+                || "INSTRUCTOR".equals(user.role)
+                || "ADMIN".equals(user.role);
+        if (!supported) {
+            message.setText("This account type is not supported yet.");
             return;
         }
         onLogin.accept(user);
