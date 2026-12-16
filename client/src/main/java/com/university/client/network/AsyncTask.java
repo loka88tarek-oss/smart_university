@@ -8,16 +8,15 @@ import javafx.concurrent.Task;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ThreadFactory;
 
-/**
- * Runs server requests in the background
- * without blocking the JavaFX Application Thread.
- */
 public class AsyncTask extends Task<Response> {
 
     private static final ExecutorService EXECUTOR =
             Executors.newFixedThreadPool(4, new ThreadFactory() {
+
                 private int count = 1;
 
                 @Override
@@ -55,7 +54,13 @@ public class AsyncTask extends Task<Response> {
             throw e;
 
         } catch (ExecutionException e) {
+
             Throwable cause = e.getCause();
+
+            while (cause instanceof CompletionException
+                    && cause.getCause() != null) {
+                cause = cause.getCause();
+            }
 
             if (cause instanceof Exception) {
                 throw (Exception) cause;
@@ -67,10 +72,15 @@ public class AsyncTask extends Task<Response> {
 
     /**
      * Starts the task in a background thread.
-     * Must be called from the JavaFX Application Thread.
      */
     public void start() {
-        EXECUTOR.execute(this);
+        try {
+            EXECUTOR.execute(this);
+        } catch (RejectedExecutionException e) {
+            throw new IllegalStateException(
+                    "The background executor is already shut down.", e
+            );
+        }
     }
 
     /**

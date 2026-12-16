@@ -1,3 +1,4 @@
+
 package com.university.client.network;
 
 import com.google.gson.JsonParseException;
@@ -13,45 +14,78 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-/**
- * Single TCP connection to the server. All I/O runs on ONE background thread,
- * so requests/responses never interleave and the JavaFX thread is never blocked.
- */
 public class ServerConnection {
 
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 15_000;
 
     private static final ServerConnection INSTANCE = new ServerConnection();
-    public static ServerConnection getInstance() { return INSTANCE; }
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "server-connection-io");
-        t.setDaemon(true);
-        return t;
-    });
+    public static ServerConnection getInstance() {
+        return INSTANCE;
+    }
+
+    private final ExecutorService executor =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "server-connection-io");
+                t.setDaemon(true);
+                return t;
+            });
+
     private final AtomicInteger nextRequestId = new AtomicInteger(1);
 
     private volatile Socket socket;
     private DataInputStream in;
     private DataOutputStream out;
 
-    private ServerConnection() { }
+    private ServerConnection() {}
 
-    /** Connects using host/port from config.properties. Call it off the FX thread. */
+    /**
+     * Connects using host/port from config.properties.
+     */
     public void connect() throws IOException {
         connect(ClientConfig.getHost(), ClientConfig.getPort());
     }
 
-    /** Connects (blocking). Call it off the FX thread. */
-    public synchronized void connect(String host, int port) throws IOException {
+    /**
+     * Establishes the TCP connection.
+     * Must be called outside the JavaFX Application Thread.
+     */
+    public synchronized void connect(String host, int port)
+            throws IOException {
+
         close();
-        Socket s = new Socket();
-        s.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
-        s.setSoTimeout(READ_TIMEOUT_MS);
-        this.socket = s;
-        this.in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
-        this.out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
+
+        Socket newSocket = new Socket();
+
+        try {
+            newSocket.connect(
+                    new InetSocketAddress(host, port),
+                    CONNECT_TIMEOUT_MS
+            );
+
+            newSocket.setSoTimeout(READ_TIMEOUT_MS);
+
+            DataInputStream newIn = new DataInputStream(
+                    new BufferedInputStream(newSocket.getInputStream())
+            );
+
+            DataOutputStream newOut = new DataOutputStream(
+                    new BufferedOutputStream(newSocket.getOutputStream())
+            );
+
+            socket = newSocket;
+            in = newIn;
+            out = newOut;
+
+        } catch (IOException ex) {
+            try {
+                newSocket.close();
+            } catch (IOException ignored) {
+            }
+
+            throw ex;
+        }
     }
 
     public boolean isConnected() {
@@ -59,46 +93,94 @@ public class ServerConnection {
         return s != null && s.isConnected() && !s.isClosed();
     }
 
-    /** Core call: future completes with the Response, or fails with IOException. */
+    /**
+     * Sends a request asynchronously and returns its response.
+     */
     public CompletableFuture<Response> send(Request request) {
+
+        if (request == null) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Request cannot be null")
+            );
+        }
+
         return CompletableFuture.supplyAsync(() -> {
             try {
-                if (!isConnected()) throw new IOException("Not connected to server");
+                if (!isConnected()) {
+                    throw new IOException("Not connected to server");
+                }
+
                 int id = nextRequestId.getAndIncrement();
                 request.requestId = id;
-                MessageIO.writeRequest(out, request);   // flushes internally
+
+                MessageIO.writeRequest(out, request);
+
                 Response response = MessageIO.readResponse(in);
+
                 if (response.requestId != id) {
-                    throw new IOException("requestId mismatch: sent " + id
-                            + " got " + response.requestId);
+                    throw new IOException(
+                            "requestId mismatch: sent " + id
+                                    + " got " + response.requestId
+                    );
                 }
+
                 return response;
-            } catch (IOException | JsonParseException e) {
-                // After a timeout / bad frame the stream is out of sync -> drop the connection.
+
+            } catch (IOException | JsonParseException ex) {
                 close();
+
                 throw new CompletionException(
-                        e instanceof IOException ? e : new IOException(e.getMessage(), e));
+                        ex instanceof IOException
+                                ? ex
+                                : new IOException(ex.getMessage(), ex)
+                );
             }
         }, executor);
     }
 
-    /** UI-friendly: callbacks always run on the JavaFX Application Thread. */
-    public void sendAsync(Request request,
-                          Consumer<Response> onResponse,
-                          Consumer<Throwable> onFailure) {
-        send(request).whenComplete((resp, err) -> Platform.runLater(() -> {
-            if (err != null) {
-                Throwable cause = (err instanceof CompletionException && err.getCause() != null)
-                        ? err.getCause() : err;
-                onFailure.accept(cause);
-            } else {
-                onResponse.accept(resp);
-            }
-        }));
+    /**
+     * UI-friendly method.
+     * Callbacks always run on the JavaFX Application Thread.
+     */
+    public void sendAsync(
+            Request request,
+            Consumer<Response> onResponse,
+            Consumer<Throwable> onFailure) {
+
+        send(request).whenComplete((response, error) -> {
+
+            Platform.runLater(() -> {
+
+                if (error != null) {
+                    Throwable cause = error;
+
+                    while (cause instanceof CompletionException
+                            && cause.getCause() != null) {
+                        cause = cause.getCause();
+                    }
+
+                    onFailure.accept(cause);
+
+                } else {
+                    onResponse.accept(response);
+                }
+            });
+        });
     }
 
+    /**
+     * Closes the TCP connection.
+     */
     public synchronized void close() {
-        try { if (socket != null) socket.close(); } catch (IOException ignored) { }
-        socket = null; in = null; out = null;
+        try {
+            if (socket != null) {
+                socket.close();
+            }
+        } catch (IOException ignored) {
+        } finally {
+            socket = null;
+            in = null;
+            out = null;
+        }
     }
 }
