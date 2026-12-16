@@ -24,7 +24,8 @@ public class AdminDashboardView {
 
         VBox menu = new VBox(8,
                 nav("Dashboard", this::homeScreen),
-                nav("Accounts", () -> new AdminUsersView().getRoot()));
+                nav("Accounts", () -> new AdminUsersView().getRoot()),
+                nav("Courses", () -> new AdminCoursesView().getRoot()));
         Button logout = new Button("Log out");
         logout.setMaxWidth(Double.MAX_VALUE);
         logout.setOnAction(e -> {
