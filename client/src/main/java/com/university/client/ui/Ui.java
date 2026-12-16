@@ -1,45 +1,101 @@
 package com.university.client.ui;
 
+import com.university.client.network.AsyncTask;
 import com.university.client.network.ServerConnection;
 import com.university.common.protocol.*;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Shared helpers for the student screens. */
-final class Ui {
+public final class Ui {
 
-    /** Sends without blocking the window; onOk runs only on success. */
-    static void call(Request request, Consumer<Response> onOk) {
-        ServerConnection.getInstance().sendAsync(request,
-                response -> {
-                    if (!response.isSuccess()) {
-                        error(text(response));
-                        return;
-                    }
-                    try {
-                        onOk.accept(response);
-                    } catch (RuntimeException e) {
-                        error("The server sent data in an unexpected format.");
-                    }
-                },
-                failure -> error("Connection to the server was lost. Log out and log in again."));
+    /** App sets this to return to the login screen when the session/connection is lost. */
+    public static Runnable onSessionLost = () -> { };
+
+    private Ui() { }
+
+    /**
+     * Sends the request inside an AsyncTask (background thread).
+     * onOk runs on the FX thread, only on success.
+     * Any Node passed in `busy` is disabled until the reply comes back.
+     */
+    static void call(Request request, Consumer<Response> onOk, Node... busy) {
+        setDisabled(busy, true);
+        AsyncTask task = new AsyncTask(request);
+
+        task.setOnSucceeded(e -> {
+            setDisabled(busy, false);
+            Response response = task.getValue();
+            if (!response.isSuccess()) {
+                handleError(response);
+                return;
+            }
+            try {
+                onOk.accept(response);
+            } catch (RuntimeException ex) {
+                ex.printStackTrace();
+                error("The server sent data in an unexpected format.");
+            }
+        });
+
+        task.setOnFailed(e -> {
+            setDisabled(busy, false);
+            connectionLost();
+        });
+
+        task.start();
     }
 
-    private static String text(Response r) {
+    private static void setDisabled(Node[] nodes, boolean value) {
+        for (Node n : nodes) n.setDisable(value);
+    }
+
+    private static void handleError(Response r) {
+        error(text(r));
+        if (ErrorCode.NOT_LOGGED_IN.equals(r.code)) onSessionLost.run();
+    }
+
+    private static void connectionLost() {
+        ServerConnection.getInstance().close();
+        error("Connection to the server was lost. Please log in again.");
+        onSessionLost.run();
+    }
+
+    /** Converts a failed Response into a user-friendly message based on its error code. */
+    static String text(Response r) {
         String code = r.code == null ? "" : r.code;
         switch (code) {
-            case ErrorCode.COURSE_FULL: return "This course has no available seats.";
-            case ErrorCode.ALREADY_REGISTERED: return "You are already registered in this course.";
-            case ErrorCode.NOT_LOGGED_IN: return "Please log in again.";
-            case ErrorCode.NOT_AUTHORIZED: return "You are not allowed to do this.";
-            case ErrorCode.NOT_FOUND: return "This record no longer exists.";
+            case ErrorCode.INVALID_CREDENTIALS:
+                return "Wrong username or password.";
+            case ErrorCode.INVALID_REQUEST:
+                return "The request was not valid. Please try again.";
+            case ErrorCode.VALIDATION_ERROR:
+                return Objects.toString(r.message, "Please check the data you entered.");
+            case ErrorCode.COURSE_FULL:
+                return "This course has no available seats.";
+            case ErrorCode.ALREADY_REGISTERED:
+                return "You are already registered in this course.";
+            case ErrorCode.DUPLICATE:
+                return "This record already exists.";
+            case ErrorCode.CONFLICT:
+                return "This action conflicts with the current data. Refresh and try again.";
+            case ErrorCode.NOT_LOGGED_IN:
+                return "Please log in again.";
+            case ErrorCode.NOT_AUTHORIZED:
+                return "You are not allowed to do this.";
+            case ErrorCode.NOT_FOUND:
+                return "This record no longer exists.";
             case ErrorCode.DB_ERROR:
-            case ErrorCode.SERVER_ERROR: return "Server problem. Try again later.";
-            default: return r.message;
+            case ErrorCode.SERVER_ERROR:
+                return "Server problem. Try again later.";
+            default:
+                return r.message == null ? "Something went wrong." : r.message;
         }
     }
 

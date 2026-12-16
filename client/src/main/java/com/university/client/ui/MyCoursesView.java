@@ -31,7 +31,7 @@ class MyCoursesView {
             Ui.call(Request.of(Op.DROP_COURSE).with("courseId", e.courseId), r -> {
                 Ui.info("Course dropped.");
                 load();
-            });
+            }, drop);
         });
 
         root = new VBox(10, table, drop);
