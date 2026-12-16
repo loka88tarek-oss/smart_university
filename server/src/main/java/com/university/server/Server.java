@@ -16,6 +16,9 @@ import java.util.concurrent.Executors;
 /** Entry point: accepts clients and gives each one its own ClientHandler. */
 public class Server {
 
+    /** A connection with no requests for this long is closed. */
+    private static final int IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+
     public static void main(String[] args) throws IOException {
         int port = readPort();
         Dispatcher dispatcher = new Dispatcher(new AuthService(new JdbcUserDAO()));
@@ -25,11 +28,32 @@ public class Server {
         try (ServerSocket serverSocket = new ServerSocket(port)) {
             System.out.println("Server listening on port " + port);
             while (true) {
-                Socket client = serverSocket.accept();
-                pool.execute(new ClientHandler(client, dispatcher));
+                try {
+                    Socket client = serverSocket.accept();
+                    try {
+                        client.setSoTimeout(IDLE_TIMEOUT_MS);
+                        pool.execute(new ClientHandler(client, dispatcher));
+                    } catch (IOException e) {
+                        client.close();
+                        throw e;
+                    }
+                } catch (IOException e) {
+                    // One bad connection must not stop the server.
+                    System.err.println("Could not accept a client: " + e.getMessage());
+                    pause();
+                }
             }
         } finally {
             pool.shutdown();
+        }
+    }
+
+    /** Avoids a busy loop if accept() keeps failing. */
+    private static void pause() {
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
