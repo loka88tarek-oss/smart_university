@@ -7,6 +7,8 @@ import com.university.common.model.UserDTO;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+import com.university.client.ui.InstructorDashboardView;
+import javafx.scene.Parent;
 
 public class App extends Application {
 
@@ -23,9 +25,14 @@ public class App extends Application {
     }
 
     private void showDashboard(UserDTO user) {
-        stage.getScene().setRoot(new DashboardView(user, this::showLogin).getRoot());
+        Parent screen;
+        if ("INSTRUCTOR".equals(user.role)) {
+            screen = new InstructorDashboardView(user, this::showLogin).getRoot();
+        } else {
+            screen = new DashboardView(user, this::showLogin).getRoot();
+        }
+        stage.getScene().setRoot(screen);
     }
-
     private void showLogin() {
         stage.getScene().setRoot(new LoginView(this::showDashboard).getRoot());
     }
