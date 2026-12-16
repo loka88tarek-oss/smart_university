@@ -34,12 +34,13 @@ public class AdminUsersView {
 
         Button add = new Button("Add user");
         add.setOnAction(e -> showAddDialog());
+        Button delete = new Button("Delete user");
+        delete.setOnAction(e -> deleteSelected());
 
         Button refresh = new Button("Refresh");
         refresh.setOnAction(e -> loadUsers());
 
-        root = new VBox(12, title, new HBox(8, add, refresh), usersTable);
-        root.setPadding(new Insets(24));
+        root = new VBox(12, title, new HBox(8, add, delete, refresh), usersTable);        root.setPadding(new Insets(24));
         VBox.setVgrow(usersTable, Priority.ALWAYS);
 
         loadUsers();
@@ -118,7 +119,27 @@ public class AdminUsersView {
             loadUsers();
         });
     }
+    /** Deletes the selected student or instructor after a confirmation. */
+    private void deleteSelected() {
+        UserDTO selected = usersTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            Ui.error("Select a user first.");
+            return;
+        }
+        if ("ADMIN".equals(selected.role)) {
+            Ui.error("Admin accounts cannot be deleted here.");
+            return;
+        }
+        if (!Ui.confirm("Delete the account \"" + selected.username + "\"?")) return;
 
+        Request request = Request.of(Op.DELETE_USER);
+        request.data.addProperty("userId", selected.userId);
+
+        Ui.call(request, response -> {
+            Ui.info("User deleted.");
+            loadUsers();
+        });
+    }
     public Parent getRoot() {
         return root;
     }
