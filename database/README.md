@@ -2,13 +2,30 @@
 
 Owner: Person 1.
 
-## Setup
-1. Run `sql/schema.sql`, then `sql/sample_data.sql` in MySQL Workbench.
-2. Copy `config.properties.example` to `config.properties` (repo root) and set `db.password`.
-3. Run `SeedPasswords` once. Paste the printed UPDATE statements at the end of `sample_data.sql`.
+## Setup (from scratch)
+
+Requirements: JDK 17+, Maven, and **MySQL 8.0.16 or newer** (older versions ignore the `CHECK` constraints).
+
+1. Run `sql/schema.sql`, then `sql/sample_data.sql` (in this order) in MySQL Workbench or the command line:
+   ```
+   mysql -u root -p < database/sql/schema.sql
+   mysql -u root -p < database/sql/sample_data.sql
+   ```
+   `schema.sql` drops and recreates every table, so run it again whenever you want a clean database.
+   Do not run `sample_data.sql` twice without running `schema.sql` in between (duplicate key error).
+2. Copy `config.properties.example` to `config.properties` (repo root) and set `db.password`
+   (and `db.url` / `db.user` if your MySQL is not `root@localhost:3306`).
+3. Build: `mvn clean install -DskipTests` from the repo root.
 4. Run the tests in `src/test/java` (they are skipped if the database is unreachable).
 
+`sample_data.sql` already contains the password hashes at its end, so nothing else is needed.
+`SeedPasswords` is only needed if you change the sample users or want new hashes: it updates the
+`Users` table directly and prints the same `UPDATE` statements, which you can paste at the end of `sample_data.sql`.
+
 Sample logins: admin, instructor1, instructor2, student1, student2, student3. Password: 1234.
+
+Sample data: 2 instructors, 3 students, 4 courses, 3 enrollments and 1 grade.
+"Operating Systems" and "Computer Networks" have capacity 1, which is useful for testing the last-seat case.
 
 ## Contract for the services layer
 Interfaces are in `com.university.database.dao`: UserDAO, CourseDAO, EnrollmentDAO, GradeDAO, ReportDAO.

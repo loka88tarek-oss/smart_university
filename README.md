@@ -70,7 +70,15 @@ In IntelliJ IDEA:
 2. Run `com.university.server.Server`.
 3. Run `com.university.client.Launcher`.
 
-The default server port is `5000`. The client connects to `localhost:5000` unless changed in `config.properties`.
+The default server port is `5000`. The client connects to `localhost:5000` unless changed in `config.properties`:
+
+```properties
+server.port=5000                # port the server listens on
+client.server.host=localhost    # where the client connects
+client.server.port=5000         # must match server.port
+```
+
+To run the client on another machine, set `client.server.host` to the server machine's IP address. If `config.properties` or a key is missing, the client falls back to `localhost:5000`.
 
 ## Protocol
 
