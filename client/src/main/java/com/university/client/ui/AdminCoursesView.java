@@ -35,11 +35,12 @@ public class AdminCoursesView {
 
         Button add = new Button("Add course");
         add.setOnAction(e -> showAddDialog());
-
+        Button delete = new Button("Delete course");
+        delete.setOnAction(e -> deleteSelected());
         Button refresh = new Button("Refresh");
         refresh.setOnAction(e -> loadCourses());
 
-        root = new VBox(12, title, new HBox(8, add, refresh), coursesTable);
+        root = new VBox(12, title, new HBox(8, add, delete, refresh), coursesTable);
         root.setPadding(new Insets(24));
         VBox.setVgrow(coursesTable, Priority.ALWAYS);
 
@@ -103,7 +104,23 @@ public class AdminCoursesView {
             loadCourses();
         });
     }
+    /** Deletes the selected course after a confirmation. */
+    private void deleteSelected() {
+        CourseDTO selected = coursesTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            Ui.error("Select a course first.");
+            return;
+        }
+        if (!Ui.confirm("Delete the course \"" + selected.courseName + "\"?")) return;
 
+        Request request = Request.of(Op.DELETE_COURSE);
+        request.data.addProperty("courseId", selected.courseId);
+
+        Ui.call(request, response -> {
+            Ui.info("Course deleted.");
+            loadCourses();
+        });
+    }
     public Parent getRoot() {
         return root;
     }
