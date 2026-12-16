@@ -35,12 +35,14 @@ public class AdminCoursesView {
 
         Button add = new Button("Add course");
         add.setOnAction(e -> showAddDialog());
+        Button edit = new Button("Edit course");
+        edit.setOnAction(e -> showEditDialog());
         Button delete = new Button("Delete course");
         delete.setOnAction(e -> deleteSelected());
         Button refresh = new Button("Refresh");
         refresh.setOnAction(e -> loadCourses());
 
-        root = new VBox(12, title, new HBox(8, add, delete, refresh), coursesTable);
+        root = new VBox(12, title, new HBox(8, add, edit, delete, refresh), coursesTable);
         root.setPadding(new Insets(24));
         VBox.setVgrow(coursesTable, Priority.ALWAYS);
 
@@ -118,6 +120,57 @@ public class AdminCoursesView {
 
         Ui.call(request, response -> {
             Ui.info("Course deleted.");
+            loadCourses();
+        });
+    }    /** Edits the details of the selected course. */
+    private void showEditDialog() {
+        CourseDTO selected = coursesTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            Ui.error("Select a course first.");
+            return;
+        }
+
+        // The fields start with the current values
+        TextField name = new TextField(selected.courseName);
+        TextField description = new TextField(
+                selected.description == null ? "" : selected.description);
+        TextField department = new TextField(
+                selected.department == null ? "" : selected.department);
+        TextField schedule = new TextField(
+                selected.schedule == null ? "" : selected.schedule);
+
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.addRow(0, new Label("Course name"), name);
+        form.addRow(1, new Label("Description"), description);
+        form.addRow(2, new Label("Department"), department);
+        form.addRow(3, new Label("Schedule"), schedule);
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Edit course");
+        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, event -> {
+            if (name.getText().isBlank() || department.getText().isBlank()
+                    || schedule.getText().isBlank()) {
+                Ui.error("Name, department and schedule are required.");
+                event.consume();
+            }
+        });
+
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+
+        Request request = Request.of(Op.UPDATE_COURSE);
+        request.data.addProperty("courseId", selected.courseId);
+        request.data.addProperty("courseName", name.getText().trim());
+        request.data.addProperty("description", description.getText().trim());
+        request.data.addProperty("department", department.getText().trim());
+        request.data.addProperty("schedule", schedule.getText().trim());
+
+        Ui.call(request, response -> {
+            Ui.info("Course updated.");
             loadCourses();
         });
     }
