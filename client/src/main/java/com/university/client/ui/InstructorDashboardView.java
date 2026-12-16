@@ -25,7 +25,8 @@ public class InstructorDashboardView {
 
         VBox menu = new VBox(8,
                 nav("Dashboard", this::homeScreen),
-                nav("My courses", () -> new InstructorCoursesView().getRoot()));
+                nav("My courses", () -> new InstructorCoursesView().getRoot()),
+                nav("Grades", () -> new InstructorGradesView().getRoot()));
 
         Button logout = new Button("Log out");
         logout.setMaxWidth(Double.MAX_VALUE);
