@@ -1,3 +1,4 @@
+
 package com.university.client.ui;
 
 import com.university.client.network.ServerConnection;
@@ -31,11 +32,12 @@ public class InstructorDashboardView {
         Button logout = new Button("Log out");
         logout.setMaxWidth(Double.MAX_VALUE);
         logout.setOnAction(e -> {
-            ServerConnection server = ServerConnection.getInstance();
-            server.sendAsync(Request.of(Op.LOGOUT),
-                    r -> { server.close(); onLogout.run(); },
-                    f -> { server.close(); onLogout.run(); });
+            Ui.call(Request.of(Op.LOGOUT), response -> {
+                ServerConnection.getInstance().close();
+                onLogout.run();
+            });
         });
+
         menu.getChildren().add(logout);
         menu.setPadding(new Insets(12));
         menu.setPrefWidth(170);
