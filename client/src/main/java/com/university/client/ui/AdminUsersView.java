@@ -4,15 +4,16 @@ import com.university.common.model.UserDTO;
 import com.university.common.protocol.Op;
 import com.university.common.protocol.Request;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.TableView;
+import javafx.scene.control.*;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** Admin screen: table of all user accounts. */
+/** Admin screen: table of all user accounts, with adding new accounts. */
 public class AdminUsersView {
 
     private final TableView<UserDTO> usersTable = new TableView<>();
@@ -31,10 +32,13 @@ public class AdminUsersView {
                 Ui.<UserDTO>column("Year", 60, u -> u.academicYear));
         usersTable.setPlaceholder(new Label("No users to show."));
 
+        Button add = new Button("Add user");
+        add.setOnAction(e -> showAddDialog());
+
         Button refresh = new Button("Refresh");
         refresh.setOnAction(e -> loadUsers());
 
-        root = new VBox(12, title, refresh, usersTable);
+        root = new VBox(12, title, new HBox(8, add, refresh), usersTable);
         root.setPadding(new Insets(24));
         VBox.setVgrow(usersTable, Priority.ALWAYS);
 
@@ -45,6 +49,74 @@ public class AdminUsersView {
         Ui.call(Request.of(Op.GET_USERS), response ->
                 usersTable.setItems(FXCollections.observableArrayList(
                         Ui.list(response, UserDTO.class))));
+    }
+
+    /** Opens a small window to create a student or an instructor. */
+    private void showAddDialog() {
+        TextField username = new TextField();
+        PasswordField password = new PasswordField();
+        TextField fullName = new TextField();
+        TextField email = new TextField();
+        TextField department = new TextField();
+        TextField year = new TextField();
+
+        ComboBox<String> role = new ComboBox<>(
+                FXCollections.observableArrayList("STUDENT", "INSTRUCTOR"));
+        role.setValue("STUDENT");
+        // Academic year is for students only
+        role.setOnAction(e -> year.setDisable(!"STUDENT".equals(role.getValue())));
+
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.addRow(0, new Label("Role"), role);
+        form.addRow(1, new Label("Username"), username);
+        form.addRow(2, new Label("Password"), password);
+        form.addRow(3, new Label("Full name"), fullName);
+        form.addRow(4, new Label("Email"), email);
+        form.addRow(5, new Label("Department"), department);
+        form.addRow(6, new Label("Academic year"), year);
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Add user");
+        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        // Check the fields before the window closes
+        dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, event -> {
+            String problem = null;
+            if (username.getText().isBlank() || password.getText().isBlank()
+                    || fullName.getText().isBlank() || email.getText().isBlank()
+                    || department.getText().isBlank()) {
+                problem = "Please fill in all fields.";
+            } else if (!email.getText().contains("@")) {
+                problem = "Please enter a valid email.";
+            } else if ("STUDENT".equals(role.getValue()) && !year.getText().trim().matches("[1-9]")) {
+                problem = "Academic year must be a number from 1 to 9.";
+            }
+            if (problem != null) {
+                Ui.error(problem);
+                event.consume();   // keep the window open
+            }
+        });
+
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+
+        Request request = Request.of(Op.CREATE_USER);
+        request.data.addProperty("username", username.getText().trim());
+        request.data.addProperty("password", password.getText());
+        request.data.addProperty("role", role.getValue());
+        request.data.addProperty("fullName", fullName.getText().trim());
+        request.data.addProperty("email", email.getText().trim());
+        request.data.addProperty("department", department.getText().trim());
+        if ("STUDENT".equals(role.getValue())) {
+            request.data.addProperty("academicYear", Integer.parseInt(year.getText().trim()));
+        }
+
+        Ui.call(request, response -> {
+            Ui.info("User created.");
+            loadUsers();
+        });
     }
 
     public Parent getRoot() {
