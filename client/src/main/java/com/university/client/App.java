@@ -8,7 +8,9 @@ import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 import com.university.client.ui.InstructorDashboardView;
+import com.university.client.ui.AdminDashboardView;
 import javafx.scene.Parent;
+
 
 public class App extends Application {
 
@@ -26,7 +28,9 @@ public class App extends Application {
 
     private void showDashboard(UserDTO user) {
         Parent screen;
-        if ("INSTRUCTOR".equals(user.role)) {
+        if ("ADMIN".equals(user.role)) {
+            screen = new AdminDashboardView(user, this::showLogin).getRoot();
+        } else if ("INSTRUCTOR".equals(user.role)) {
             screen = new InstructorDashboardView(user, this::showLogin).getRoot();
         } else {
             screen = new DashboardView(user, this::showLogin).getRoot();
