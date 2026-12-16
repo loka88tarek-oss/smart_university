@@ -1,5 +1,6 @@
 package com.university.client.ui;
 
+import com.university.client.network.ClientConfig;
 import com.university.client.network.ServerConnection;
 import com.university.common.model.UserDTO;
 import com.university.common.protocol.Op;
@@ -68,7 +69,10 @@ public class LoginView {
         CompletableFuture
                 .runAsync(() -> {
                     try {
-                        if (!server.isConnected()) server.connect("localhost", 5000);
+                        if (!server.isConnected()) {
+                            ClientConfig config = ClientConfig.load();
+                            server.connect(config.host(), config.port());
+                        }
                     } catch (IOException e) {
                         throw new CompletionException(e);
                     }
