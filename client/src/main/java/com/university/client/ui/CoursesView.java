@@ -42,13 +42,16 @@ class CoursesView {
         details.setWrapText(true);
         Button register = new Button("Register");
         register.setDisable(true);
+        Button refresh = new Button("Refresh");
+        refresh.setOnAction(e -> load());
+
         table.getSelectionModel().selectedItemProperty().addListener((o, a, c) -> {
-            register.setDisable(c == null);
+            register.setDisable(c == null || c.capacity - c.enrolled <= 0);
             details.setText(c == null ? "Select a course to see its details." :
                     "Instructor: " + Objects.toString(c.instructorName, "Not assigned")
-                    + "\nSchedule: " + Objects.toString(c.schedule, "Not set")
-                    + "\nAvailable seats: " + (c.capacity - c.enrolled) + " of " + c.capacity
-                    + "\n" + Objects.toString(c.description, ""));
+                            + "\nSchedule: " + Objects.toString(c.schedule, "Not set")
+                            + "\nAvailable seats: " + (c.capacity - c.enrolled) + " of " + c.capacity
+                            + "\n" + Objects.toString(c.description, ""));
         });
         register.setOnAction(e -> {
             CourseDTO c = table.getSelectionModel().getSelectedItem();
@@ -56,10 +59,11 @@ class CoursesView {
             Ui.call(Request.of(Op.REGISTER_COURSE).with("courseId", c.courseId), r -> {
                 Ui.info("You are now registered.");
                 load();
-            });
+            }, register);
         });
 
-        root = new VBox(10, new HBox(10, search, department, onlyAvailable), table, details, register);
+        root = new VBox(10, new HBox(10, search, department, onlyAvailable, refresh),
+                table, details, register);
         root.setPadding(new Insets(12));
         VBox.setVgrow(table, Priority.ALWAYS);
         load();
@@ -78,9 +82,10 @@ class CoursesView {
         String text = search.getText().trim().toLowerCase();
         String dep = department.getValue();
         shown.setPredicate(c ->
-                (text.isEmpty() || (c.courseName + " " + c.instructorName).toLowerCase().contains(text))
-                && (dep.equals("All departments") || dep.equals(c.department))
-                && (!onlyAvailable.isSelected() || c.capacity > c.enrolled));
+                (text.isEmpty() || (Objects.toString(c.courseName, "") + " "
+                        + Objects.toString(c.instructorName, "")).toLowerCase().contains(text))
+                        && (dep == null || dep.equals("All departments") || dep.equals(c.department))
+                        && (!onlyAvailable.isSelected() || c.capacity > c.enrolled));
     }
 
     Parent getRoot() {

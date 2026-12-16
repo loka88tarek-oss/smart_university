@@ -38,6 +38,11 @@ public class ServerConnection {
 
     private ServerConnection() { }
 
+    /** Connects using host/port from config.properties. Call it off the FX thread. */
+    public void connect() throws IOException {
+        connect(ClientConfig.getHost(), ClientConfig.getPort());
+    }
+
     /** Connects (blocking). Call it off the FX thread. */
     public synchronized void connect(String host, int port) throws IOException {
         close();

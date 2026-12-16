@@ -31,7 +31,7 @@ class ProfileView {
                 user.fullName = name;
                 user.email = mail;
                 Ui.info("Profile saved.");
-            });
+            }, save);
         });
 
         root = new VBox(8, info, new Label("Full name"), fullName, new Label("Email"), email, save);
