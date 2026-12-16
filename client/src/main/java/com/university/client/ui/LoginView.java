@@ -1,23 +1,21 @@
 package com.university.client.ui;
 
-import com.university.client.network.ClientConfig;
+import com.university.client.network.AsyncTask;
 import com.university.client.network.ServerConnection;
 import com.university.common.model.UserDTO;
 import com.university.common.protocol.Op;
 import com.university.common.protocol.Request;
 import com.university.common.protocol.Response;
-import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.VBox;
 
-import java.io.IOException;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 
 public class LoginView {
+
 
     private final TextField username = new TextField();
     private final PasswordField password = new PasswordField();
@@ -60,41 +58,54 @@ public class LoginView {
         loginButton.setDisable(true);
         message.setText("");
 
-        ServerConnection server = ServerConnection.getInstance();
         Request request = Request.of(Op.LOGIN)
                 .with("username", user)
                 .with("password", pass);
 
-        // Connect and send in the background, so the window does not freeze
-        CompletableFuture
-                .runAsync(() -> {
-                    try {
-                        if (!server.isConnected()) {
-                            ClientConfig config = ClientConfig.load();
-                            server.connect(config.host(), config.port());
-                        }
-                    } catch (IOException e) {
-                        throw new CompletionException(e);
-                    }
-                })
-                .thenCompose(ignored -> server.send(request))
-                .whenComplete((response, error) ->
-                        Platform.runLater(() -> handle(response, error)));
+        // Step 1: connect in the background (if needed)
+        ServerConnection server = ServerConnection.getInstance();
+        Task<Void> connect = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                if (!server.isConnected()) server.connect();
+                return null;
+            }
+        };
+        connect.setOnFailed(e -> serverUnreachable());
+        connect.setOnSucceeded(e -> sendLogin(request));
+
+        Thread t = new Thread(connect, "login-connect");
+        t.setDaemon(true);
+        t.start();
     }
 
-    private void handle(Response response, Throwable error) {
+    // Step 2: send LOGIN through AsyncTask
+    private void sendLogin(Request request) {
+        AsyncTask task = new AsyncTask(request);
+        task.setOnSucceeded(e -> handle(task.getValue()));
+        task.setOnFailed(e -> serverUnreachable());
+        task.start();
+    }
+
+    private void serverUnreachable() {
+        loginButton.setDisable(false);
+        message.setText("Cannot reach the server. Make sure it is running.");
+    }
+
+    private void handle(Response response) {
         loginButton.setDisable(false);
 
-        if (error != null) {
-            message.setText("Cannot reach the server. Make sure it is running.");
-            return;
-        }
         if (!response.isSuccess()) {
-            message.setText(response.message);
+            message.setText(Ui.text(response));   // message chosen by error code
+            password.clear();
             return;
         }
 
         UserDTO user = response.getData(UserDTO.class);
+        if (user == null || user.role == null) {
+            message.setText("The server sent an invalid reply.");
+            return;
+        }
         boolean supported = "STUDENT".equals(user.role)
                 || "INSTRUCTOR".equals(user.role)
                 || "ADMIN".equals(user.role);

@@ -6,74 +6,40 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
-/**
- * Where the client connects to.
- *
- * Reads {@code client.server.host} and {@code client.server.port} from
- * {@code config.properties}. The file is searched from the current directory
- * upwards (same rule the server uses), so it works whether the client is
- * started from the repo root or from the {@code client/} folder.
- * If the file or a key is missing, or the port is invalid, it falls back to
- * {@code localhost:5000}.
- */
-public final class ClientConfig {
+public class ClientConfig {
 
-    public static final String DEFAULT_HOST = "localhost";
-    public static final int DEFAULT_PORT = 5000;
+    private static final String DEFAULT_HOST = "localhost";
+    private static final int DEFAULT_PORT = 5000;
 
-    private static final String HOST_KEY = "client.server.host";
-    private static final String PORT_KEY = "client.server.port";
+    private static final Properties props = load();
 
-    private final String host;
-    private final int port;
-
-    ClientConfig(String host, int port) {
-        this.host = host;
-        this.port = port;
-    }
-
-    public String host() { return host; }
-    public int port() { return port; }
-
-    /** Loads the config, searching upwards from the current working directory. */
-    public static ClientConfig load() {
-        return load(Path.of("").toAbsolutePath());
-    }
-
-    /** Same as {@link #load()}, but starts the search from {@code startDir}. */
-    static ClientConfig load(Path startDir) {
-        Path dir = startDir;
-        while (dir != null) {
-            Path file = dir.resolve("config.properties");
-            if (Files.isRegularFile(file)) {
-                try (InputStream in = Files.newInputStream(file)) {
-                    Properties p = new Properties();
+    private static Properties load() {
+        Properties p = new Properties();
+        // IntelliJ may run from the module folder or the project root
+        for (String location : new String[]{"config.properties", "../config.properties"}) {
+            Path path = Path.of(location);
+            if (Files.exists(path)) {
+                try (InputStream in = Files.newInputStream(path)) {
                     p.load(in);
-                    return from(p);
+                    return p;
                 } catch (IOException e) {
-                    return defaults();
+                    System.err.println("Could not read " + path + ": " + e.getMessage());
                 }
             }
-            dir = dir.getParent();
         }
-        return defaults();
+        System.err.println("config.properties not found, using defaults.");
+        return p;
     }
 
-    static ClientConfig from(Properties p) {
-        String host = p.getProperty(HOST_KEY, DEFAULT_HOST).trim();
-        if (host.isEmpty()) host = DEFAULT_HOST;
+    public static String getHost() {
+        return props.getProperty("client.server.host", DEFAULT_HOST).trim();
+    }
 
-        int port = DEFAULT_PORT;
+    public static int getPort() {
         try {
-            int parsed = Integer.parseInt(p.getProperty(PORT_KEY, "").trim());
-            if (parsed >= 1 && parsed <= 65535) port = parsed;
-        } catch (NumberFormatException ignored) {
-            // missing or not a number -> keep the default
+            return Integer.parseInt(props.getProperty("client.server.port", String.valueOf(DEFAULT_PORT)).trim());
+        } catch (NumberFormatException e) {
+            return DEFAULT_PORT;
         }
-        return new ClientConfig(host, port);
-    }
-
-    private static ClientConfig defaults() {
-        return new ClientConfig(DEFAULT_HOST, DEFAULT_PORT);
     }
 }
