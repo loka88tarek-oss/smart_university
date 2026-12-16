@@ -34,13 +34,15 @@ public class AdminUsersView {
 
         Button add = new Button("Add user");
         add.setOnAction(e -> showAddDialog());
+        Button edit = new Button("Edit user");
+        edit.setOnAction(e -> showEditDialog());
         Button delete = new Button("Delete user");
         delete.setOnAction(e -> deleteSelected());
 
         Button refresh = new Button("Refresh");
         refresh.setOnAction(e -> loadUsers());
 
-        root = new VBox(12, title, new HBox(8, add, delete, refresh), usersTable);        root.setPadding(new Insets(24));
+        root = new VBox(12, title, new  HBox(8, add, edit, delete, refresh), usersTable);        root.setPadding(new Insets(24));
         VBox.setVgrow(usersTable, Priority.ALWAYS);
 
         loadUsers();
@@ -137,6 +139,71 @@ public class AdminUsersView {
 
         Ui.call(request, response -> {
             Ui.info("User deleted.");
+            loadUsers();
+        });
+    }    /** Edits the profile fields of the selected student or instructor. */
+    private void showEditDialog() {
+        UserDTO selected = usersTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            Ui.error("Select a user first.");
+            return;
+        }
+        if ("ADMIN".equals(selected.role)) {
+            Ui.error("Admin accounts cannot be edited here.");
+            return;
+        }
+        boolean student = "STUDENT".equals(selected.role);
+
+        // The fields start with the current values
+        TextField fullName = new TextField(selected.fullName);
+        TextField email = new TextField(selected.email);
+        TextField department = new TextField(selected.department);
+        TextField year = new TextField(
+                selected.academicYear == null ? "" : String.valueOf(selected.academicYear));
+        year.setDisable(!student);
+
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.addRow(0, new Label("Full name"), fullName);
+        form.addRow(1, new Label("Email"), email);
+        form.addRow(2, new Label("Department"), department);
+        form.addRow(3, new Label("Academic year"), year);
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Edit " + selected.username);
+        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, event -> {
+            String problem = null;
+            if (fullName.getText().isBlank() || email.getText().isBlank()
+                    || department.getText().isBlank()) {
+                problem = "Please fill in all fields.";
+            } else if (!email.getText().contains("@")) {
+                problem = "Please enter a valid email.";
+            } else if (student && !year.getText().trim().matches("[1-9]")) {
+                problem = "Academic year must be a number from 1 to 9.";
+            }
+            if (problem != null) {
+                Ui.error(problem);
+                event.consume();
+            }
+        });
+
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+
+        Request request = Request.of(Op.UPDATE_USER);
+        request.data.addProperty("userId", selected.userId);
+        request.data.addProperty("fullName", fullName.getText().trim());
+        request.data.addProperty("email", email.getText().trim());
+        request.data.addProperty("department", department.getText().trim());
+        if (student) {
+            request.data.addProperty("academicYear", Integer.parseInt(year.getText().trim()));
+        }
+
+        Ui.call(request, response -> {
+            Ui.info("User updated.");
             loadUsers();
         });
     }
